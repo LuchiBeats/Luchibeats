@@ -1,9 +1,15 @@
-// Builds the one-page press kit PDF (Letter) from an HTML template with Playwright's Chromium.
+// Builds the one-page press kit (Letter) from an HTML template with Playwright's Chromium:
+//   - the PDF (outFile)
+//   - a high-resolution JPEG of the same page (jpgOut, default: outFile with .jpg), 2550x3300 = 300 dpi
+// Keep the page free of CSS masks/filters on images: iPhone's PDF viewer (and MuPDF) draw them
+// wrong (the headshot broke into black blocks). Effects like the headshot's soft fade are baked
+// into an image file instead (makeHeaderBg).
 // No credits list on the one-sheet (Luchi's call, 2026-11-20): bio, facts, quotes and artists only.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const [, , webDir, tmpDir, outFile] = process.argv;
+const [, , webDir, tmpDir, outFile, jpgArg] = process.argv;
+const jpgOut = jpgArg || outFile.replace(/\.pdf$/i, '.jpg');
 const file = (p) => 'file:///' + path.resolve(webDir, p).replace(/\\/g, '/');
 const artists = ["A Boogie Wit Da Hoodie", "Coi Leray", "Fabolous", "Dave East", "Raekwon", "Conway The Machine", "Joe Budden", "Fetty Wap", "Mysonne", "Mariah Lynn", "Albeal", "Arlene Mc", "Harrd Luck", "Max Santos", "Nyah Lee", "Oskama Esteban", "Tempo"];
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -14,9 +20,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 body { width: 8.5in; height: 11in; background: #0a0908; color: #fff; font-family: "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow: hidden; position: relative; }
 .frame { position: absolute; inset: 0.22in; border: 1.5px solid rgba(201,168,76,0.7); border-radius: 6px; }
 .top { position: relative; height: 3.55in; overflow: hidden; }
-.top img.photo { position: absolute; right: 0; top: 0; width: 3.7in; height: 3.55in; object-fit: cover; object-position: 50% 28%;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 35%), linear-gradient(to bottom, #000 80%, transparent 100%); -webkit-mask-composite: source-in; filter: brightness(0.88); }
-.glow { position: absolute; left: -1in; top: 0.4in; width: 5.5in; height: 3.6in; background: radial-gradient(ellipse at center, rgba(201,150,60,0.22), transparent 65%); }
+.top img.headbg { position: absolute; left: 0; top: 0; width: 8.5in; height: 3.55in; display: block; }
 .brand { position: absolute; left: 0.55in; top: 0.75in; width: 3.7in; }
 .brand img { width: 100%; }
 .role { margin-top: 0.18in; text-align: center; font-weight: 800; letter-spacing: 0.28em; font-size: 11pt; color: #E5C76B; }
@@ -42,8 +46,7 @@ body { width: 8.5in; height: 11in; background: #0a0908; color: #fff; font-family
 </style></head><body>
 <div class="frame"></div>
 <div class="top">
-  <div class="glow"></div>
-  <img class="photo" src="${file('public/luchi/press/luchi-beats-red-low-angle.jpg')}">
+  <img class="headbg" src="${'file:///' + path.resolve(tmpDir, 'header-bg.jpg').split(path.sep).join('/')}">
   <div class="brand"><img src="${'file:///' + path.resolve(tmpDir, 'logo-trim.png').split(path.sep).join('/')}"><div class="role">PRODUCER · ENGINEER</div><div class="place">PATERSON, NJ</div></div>
 </div>
 <div class="body">
@@ -72,16 +75,47 @@ body { width: 8.5in; height: 11in; background: #0a0908; color: #fff; font-family
 </div>
 </body></html>`;
 
+// The header's background (page colour, gold glow behind the logo, the frame line and the
+// headshot fading into the page) is drawn by Chromium once and saved as one plain 300 dpi JPEG,
+// so every PDF viewer shows it exactly like Chrome. The logo and text go on top as normal.
+const headerBgHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 8.5in; height: 3.55in; background: #0a0908; overflow: hidden; position: relative; }
+.frame { position: absolute; left: 0.22in; right: 0.22in; top: 0.22in; height: 11in; border: 1.5px solid rgba(201,168,76,0.7); border-radius: 6px; }
+.glow { position: absolute; left: -1in; top: 0.4in; width: 5.5in; height: 3.6in; background: radial-gradient(ellipse at center, rgba(201,150,60,0.22), transparent 65%); }
+.photo { position: absolute; right: 0; top: 0; width: 3.7in; height: 3.55in; object-fit: cover; object-position: 50% 28%;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 35%), linear-gradient(to bottom, #000 80%, transparent 100%); -webkit-mask-composite: source-in; filter: brightness(0.88); }
+</style></head><body>
+<div class="frame"></div><div class="glow"></div>
+<img class="photo" src="${file('public/luchi/press/luchi-beats-red-low-angle.jpg')}">
+</body></html>`;
+
+async function makeHeaderBg(browser) {
+  const htmlPath = path.resolve(tmpDir, 'header-bg.html');
+  fs.writeFileSync(htmlPath, headerBgHtml);
+  const pg = await browser.newPage({ viewport: { width: 816, height: 341 }, deviceScaleFactor: 3.125 });
+  await pg.goto('file:///' + htmlPath.replace(/\\/g, '/'), { waitUntil: 'load' });
+  await pg.waitForTimeout(300);
+  await pg.screenshot({ path: path.resolve(tmpDir, 'header-bg.jpg'), type: 'jpeg', quality: 92 });
+  await pg.close();
+}
+
 (async () => {
   const htmlPath = path.resolve(tmpDir, 'onesheet.html');
   fs.writeFileSync(htmlPath, html);
   const b = await chromium.launch();
+  await makeHeaderBg(b);
   const p = await b.newPage();
   await p.goto('file:///' + htmlPath.replace(/\\/g, '/'), { waitUntil: 'load' });
   await p.waitForTimeout(500);
   await p.pdf({ path: outFile, format: 'Letter', printBackground: true, margin: { top: 0, right: 0, bottom: 0, left: 0 }, pageRanges: '1' });
   await p.setViewportSize({ width: 816, height: 1056 });
   await p.screenshot({ path: path.resolve(tmpDir, 'onesheet.png') });
+  // JPEG: same page at 300 dpi (8.5 x 11 in -> 2550 x 3300)
+  const hi = await b.newPage({ viewport: { width: 816, height: 1056 }, deviceScaleFactor: 3.125 });
+  await hi.goto('file:///' + htmlPath.replace(/\\/g, '/'), { waitUntil: 'load' });
+  await hi.waitForTimeout(500);
+  await hi.screenshot({ path: jpgOut, type: 'jpeg', quality: 92 });
   await b.close();
-  console.log('pdf written', fs.statSync(outFile).size);
+  console.log('pdf written', fs.statSync(outFile).size, '| jpg written', fs.statSync(jpgOut).size);
 })();

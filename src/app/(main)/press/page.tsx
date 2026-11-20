@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Download, FileText } from "lucide-react";
+import { ArrowRight, Download, FileText, ImageIcon } from "lucide-react";
 import ScrollReveal from "@/components/ScrollReveal";
 import { RecapPair } from "@/components/LiveRecap";
 import HomeFX from "@/components/HomeFX";
@@ -44,6 +44,7 @@ const PHOTOS = [
 ];
 
 const ONE_SHEET = "/luchi-beats-press-kit.pdf";
+const ONE_SHEET_JPG = "/luchi-beats-press-kit.jpg";
 
 export default function PressPage() {
   return (
@@ -61,6 +62,9 @@ export default function PressPage() {
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <a href={ONE_SHEET} download data-magnetic className="btn-gold inline-flex items-center gap-2 px-7 py-3 rounded text-sm tracking-wide">
             <FileText size={16} /> Download One-Sheet (PDF)
+          </a>
+          <a href={ONE_SHEET_JPG} download data-magnetic className="btn-outline inline-flex items-center gap-2 px-7 py-3 rounded text-sm tracking-wide">
+            <ImageIcon size={16} /> Image (JPEG)
           </a>
           <Link href="/contact" data-magnetic className="btn-outline inline-flex items-center gap-2 px-7 py-3 rounded text-sm tracking-wide">
             Booking &amp; Inquiries <ArrowRight size={15} />

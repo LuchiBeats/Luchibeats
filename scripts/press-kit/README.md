@@ -1,4 +1,4 @@
-# Press kit one-sheet (public/luchi-beats-press-kit.pdf)
+# Press kit one-sheet (public/luchi-beats-press-kit.pdf + .jpg)
 
 One page: logo, headshot, bio, facts, artist quotes, the Worked With list and a row of
 four photos from the portrait shoot. No videos (Luchi's call, 2026-11-20; they're on the
@@ -14,4 +14,10 @@ NODE_PATH="$W/node_modules" node scripts/press-kit/2-make-pdf.cjs "$W" $T "$W/pu
 ```
 
 The bio, quotes, artist list and photo are written inside `2-make-pdf.cjs`.
-`$T/onesheet.png` is a preview image of the page.
+The same run writes public/luchi-beats-press-kit.jpg (2550x3300, 300 dpi).
+`$T/onesheet.png` is a small preview image of the page.
+
+No CSS masks or filters on images in the template: iPhone's PDF viewer draws them wrong
+(the headshot broke into black blocks). The header background is baked into one image
+(makeHeaderBg). Check a build with MuPDF too, not just Chrome:
+`python -c "import pymupdf; pymupdf.open('public/luchi-beats-press-kit.pdf')[0].get_pixmap(dpi=80).save('check.png')"`
