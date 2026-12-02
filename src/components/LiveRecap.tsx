@@ -131,13 +131,15 @@ export function RecapPair() {
     <div className="live-recap-pair">
       <figure id="recap" className="live-recap-main scroll-mt-28">
         <RecapVideo id="recap" base="/video/live-recap" codecs="vp09.00.40.08, mp4a.40.2"
-          label="Luchi Beats live recap video, music: Maestro by Luchi Beats" />
-        <figcaption className="live-recap-cap">The Recap <span>· Music: <b>Maestro</b> (Prod. Luchi Beats)</span></figcaption>
+          label="Luchi Beats live recap video, film provided by Bless and Real Raw & Uncut, music: Maestro by Luchi Beats" />
+        <figcaption className="live-recap-cap">The Recap <span>· Music: <b>Maestro</b> (Prod. Luchi Beats)</span>
+          <span className="live-recap-credit">Film provided by <b>Bless</b> &amp; <b>Real Raw &amp; Uncut</b></span></figcaption>
       </figure>
       <figure id="behind-the-scenes" className="live-recap-side scroll-mt-28">
         <RecapVideo id="bts" base="/video/live-bts" codecs="vp09.00.40.08, mp4a.40.5" vertical
-          label="Luchi Beats live, behind the scenes" />
-        <figcaption className="live-recap-cap">Behind the Scenes</figcaption>
+          label="Luchi Beats live, behind the scenes, film provided by Calm King Causey" />
+        <figcaption className="live-recap-cap">Behind the Scenes
+          <span className="live-recap-credit">Film provided by <b>Calm King Causey</b></span></figcaption>
       </figure>
     </div>
   );

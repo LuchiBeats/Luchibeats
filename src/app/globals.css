@@ -1373,6 +1373,7 @@ html.intro-seen .intro-splash { display: none; }
 .live-recap-cap { margin-top: 12px; font-size: 11px; font-weight: 800; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
 .live-recap-cap span { letter-spacing: 0.08em; text-transform: none; font-weight: 500; font-size: 13px; color: rgba(255,255,255,0.6); }
 .live-recap-cap b { color: var(--fire-light); font-weight: 600; }
+.live-recap-cap .live-recap-credit { display: block; margin-top: 6px; }
 @media (max-width: 767px) {
   .live-recap-pair { grid-template-columns: 1fr; gap: 34px; }
 }
