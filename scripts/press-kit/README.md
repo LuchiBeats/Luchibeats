@@ -14,7 +14,9 @@ NODE_PATH="$W/node_modules" node scripts/press-kit/2-make-pdf.cjs "$W" $T "$W/pu
 ```
 
 The bio, quotes, artist list and photo are written inside `2-make-pdf.cjs`.
-The same run writes public/luchi-beats-press-kit.jpg (2550x3300, 300 dpi).
+The same run writes public/luchi-beats-press-kit.jpg in Instagram Story size (1080x1920,
+one column, no text under 26px; template `storyHtml` in the script, preview `$T/story.html`).
+Keep the story footer above y≈1870 (the script prints where it ends).
 `$T/onesheet.png` is a small preview image of the page.
 
 No CSS masks or filters on images in the template: iPhone's PDF viewer draws them wrong
