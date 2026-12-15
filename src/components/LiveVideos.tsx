@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Permanent_Marker, VT323 } from "next/font/google";
-import { ExternalLink, Play, RotateCw, Volume2, VolumeX } from "lucide-react";
+import { Maximize, Play, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { sfx, isMuted, setMuted } from "./vcrSound";
 import type { ChannelVideo } from "@/lib/youtube";
 import ScrollReveal from "./ScrollReveal";
@@ -16,12 +16,12 @@ import { ytHD, ytFallback, ytRef } from "@/lib/ytThumb";
 const marker = Permanent_Marker({ weight: "400", subsets: ["latin"], display: "swap" });
 const vcr = VT323({ weight: "400", subsets: ["latin"], display: "swap" });
 
-const watchUrl = (v: ChannelVideo) =>
-  v.kind === "short" ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`;
 const poster = (v: ChannelVideo) =>
   v.kind === "short" ? `https://i.ytimg.com/vi/${v.id}/oardefault.jpg` : ytHD(v.id);
+// Videos play only on the TV: YouTube's own controls (with its logo/title links) are off and the
+// VCR drives the player; a cover over the picture keeps clicks from reaching YouTube's links.
 const embedSrc = (id: string) =>
-  `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
+  `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1&autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
 
 const shortDate = (iso?: string) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "2-digit", timeZone: "America/New_York" }).replace(/\//g, "·") : "";
@@ -41,6 +41,7 @@ function useYouTube(frame: React.RefObject<HTMLIFrameElement | null>) {
   const [time, setTime] = useState(0);
   const [state, setState] = useState(-1); // 1 playing, 2 paused, 0 ended, 3 buffering
   const [duration, setDuration] = useState(0);
+  const [error, setError] = useState(false); // the video refused to play here (embedding off, age-restricted, removed)
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || e.source !== frame.current?.contentWindow) return;
@@ -53,6 +54,7 @@ function useYouTube(frame: React.RefObject<HTMLIFrameElement | null>) {
         if (typeof d.info.playerState === "number") setState(d.info.playerState);
       }
       if (d.event === "onStateChange" && typeof d.info === "number") setState(d.info);
+      if (d.event === "onError") setError(true);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
@@ -60,11 +62,11 @@ function useYouTube(frame: React.RefObject<HTMLIFrameElement | null>) {
   const post = useCallback((msg: object) => frame.current?.contentWindow?.postMessage(JSON.stringify({ id: 1, channel: "widget", ...msg }), "*"), [frame]);
   const cmd = useCallback((func: string, args: unknown[] = []) => post({ event: "command", func, args }), [post]);
   const listen = useCallback(() => post({ event: "listening" }), [post]);
-  const reset = useCallback(() => { setTime(0); setState(-1); setDuration(0); }, []);
+  const reset = useCallback(() => { setTime(0); setState(-1); setDuration(0); setError(false); }, []);
   // Playing or buffering = making sound: the site's background beat steps aside meanwhile
   useEffect(() => { announceSound("live-tv", state === 1 || state === 3); }, [state]);
   useEffect(() => () => announceSound("live-tv", false), []);
-  return { time, state, duration, cmd, listen, reset };
+  return { time, state, duration, error, cmd, listen, reset };
 }
 
 /* ── TV static ── */
@@ -266,6 +268,31 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
   // Sound on/off (remembered in this browser); read after mount so server and browser agree
   const [soundOn, setSoundOn] = useState(true);
   useEffect(() => { const t = window.setTimeout(() => setSoundOn(!isMuted()), 0); return () => window.clearTimeout(t); }, []);
+  // Tapes YouTube won't play on other sites (embedding off, age-restricted): remembered for this visit
+  const [blocked, setBlocked] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (!yt.error || !current) return;
+    const id = current.id;
+    const t = window.setTimeout(() => { setBlocked((b) => new Set(b).add(id)); clearTimers(); yt.reset(); setPhase("stopped"); say("NO SIGNAL"); }, 0);
+    return () => window.clearTimeout(t);
+  }, [yt.error]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tape over: back to the cover picture instead of YouTube's end screen of other videos
+  useEffect(() => {
+    if (phase !== "on" || yt.state !== 0) return;
+    const t = window.setTimeout(() => { yt.reset(); setPhase("stopped"); say("END ■"); }, 0);
+    return () => window.clearTimeout(t);
+  }, [yt.state, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const noSignal = !!current && (!current.embeddable || blocked.has(current.id));
+
+  // Full screen for the TV picture (YouTube's own full-screen button is off with its controls)
+  const screenRef = useRef<HTMLDivElement>(null);
+  const [canFull, setCanFull] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setCanFull(!!document.fullscreenEnabled), 0); return () => window.clearTimeout(t); }, []);
+  const fullScreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else screenRef.current?.requestFullscreen().catch(() => {});
+  };
+
   const toggleSound = () => { const on = !soundOn; setMuted(!on); setSoundOn(on); if (on) sfx.click(); };
 
   // A moment of VHS tracking wobble whenever a tape starts playing
@@ -278,11 +305,11 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
   const start = useCallback(() => {
     if (!current) return;
     sfx.click();
-    if (!current.embeddable) { window.open(watchUrl(current), "_blank", "noopener,noreferrer"); return; }
+    if (!current.embeddable || blocked.has(current.id)) { setPhase("stopped"); say("NO SIGNAL"); return; }
     yt.reset();
     setPhase("on"); trackIn();
     setFlash("PLAY ▶"); later(() => setFlash(null), 2200);
-  }, [current, yt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, yt, blocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tape from the shelf: into the VCR slot, static, then play
   const pick = useCallback((v: ChannelVideo) => {
@@ -299,10 +326,10 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
     later(() => sfx.static(650), fast ? 0 : 1050);
     later(() => setSlot(""), fast ? 0 : 1100);
     later(() => {
-      if (!v.embeddable) { setPhase("stopped"); return; }
+      if (!v.embeddable || blocked.has(v.id)) { setPhase("stopped"); return; }
       setPhase("on"); trackIn(); setFlash("PLAY ▶"); later(() => setFlash(null), 2200);
     }, fast ? 0 : 1700);
-  }, [yt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [yt, blocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playPause = () => {
     if (phase === "stopped") return start();
@@ -490,15 +517,10 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
               </p>
             )}
             <div className="flex flex-wrap justify-center gap-3 mt-5">
-              {current && phase === "stopped" && current.embeddable && (
+              {current && phase === "stopped" && !noSignal && (
                 <button type="button" onClick={start} data-magnetic className="btn-gold inline-flex items-center gap-2 px-7 py-3 rounded text-sm tracking-wide">
                   <Play size={16} fill="currentColor" /> Play Tape
                 </button>
-              )}
-              {current && phase !== "empty" && (
-                <a href={watchUrl(current)} target="_blank" rel="noopener noreferrer" data-magnetic className="btn-outline inline-flex items-center gap-2 px-7 py-3 rounded text-sm tracking-wide">
-                  {isLive ? "Join the chat on YouTube" : "Watch on YouTube"} <ExternalLink size={14} />
-                </a>
               )}
             </div>
           </div>
@@ -516,7 +538,7 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
             <div className="combo" data-tilt="">
             <div className="tv">
               <div className="tv-bezel">
-                <div className={`tv-screen ${searching ? "is-searching" : ""} ${tracking ? "is-tracking" : ""}`}>
+                <div ref={screenRef} className={`tv-screen ${searching ? "is-searching" : ""} ${tracking ? "is-tracking" : ""}`}>
                   {current && phase !== "on" && phase !== "empty" && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={poster(current)} ref={ytRef} onLoad={ytFallback} onError={ytFallback} alt="" className={`absolute inset-0 w-full h-full ${vertical ? "object-contain" : "object-cover"} tv-picture`} />
@@ -525,17 +547,22 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
                     <iframe ref={frame} key={current.id} onLoad={onFrameLoad} className="absolute inset-0 w-full h-full" src={embedSrc(current.id)} title={current.title}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
                   )}
+                  {/* Cover over the picture once it's rolling: a click pauses/plays instead of opening YouTube.
+                      Left off until playback starts, so a browser that blocks autoplay still shows YouTube's play button. */}
+                  {current && phase === "on" && (yt.state === 1 || yt.state === 2 || yt.state === 3) && (
+                    <button type="button" onClick={playPause} onDoubleClick={canFull ? fullScreen : undefined} aria-label={paused ? "Play" : "Pause"} className="absolute inset-0 z-[2] cursor-pointer" style={{ background: "transparent" }} />
+                  )}
                   <Static on={phase === "loading" || phase === "empty"} />
 
                   {current && phase === "stopped" && (
-                    current.embeddable ? (
+                    !noSignal ? (
                       <button type="button" onClick={start} aria-label={`Play ${current.title}`} className="absolute inset-0 flex items-center justify-center group z-[3]">
                         <span className={`${vcr.className} tv-osd-big`}><Play size={34} fill="currentColor" /> PRESS PLAY</span>
                       </button>
                     ) : (
-                      <a href={watchUrl(current)} target="_blank" rel="noopener noreferrer" className="absolute inset-0 flex items-center justify-center z-[3]">
-                        <span className={`${vcr.className} tv-osd-big`}>PLAYS ON YOUTUBE <ExternalLink size={22} /></span>
-                      </a>
+                      <span className="absolute inset-0 flex items-center justify-center z-[3] pointer-events-none">
+                        <span className={`${vcr.className} tv-osd-big`}>NO SIGNAL · PICK ANOTHER TAPE</span>
+                      </span>
                     )
                   )}
                   {phase === "empty" && <span className={`${vcr.className} absolute inset-0 flex items-center justify-center tv-osd-big z-[3] pointer-events-none`}>INSERT TAPE</span>}
@@ -561,6 +588,11 @@ export default function LiveVideos({ liveNowId, streams, shorts, videos }: {
                     aria-label={soundOn ? "Turn VCR sound effects off" : "Turn VCR sound effects on"} title={soundOn ? "Sound effects on" : "Sound effects off"}>
                     {soundOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
                   </button>
+                  {canFull && (
+                    <button type="button" onClick={fullScreen} className="tv-sound" disabled={phase !== "on"} aria-label="Full screen" title="Full screen">
+                      <Maximize size={13} />
+                    </button>
+                  )}
                   <span className={`tv-led ${phase === "on" ? "is-on" : ""}`} aria-hidden="true" />
                   <span className="tv-power" aria-hidden="true" />
                 </span>
