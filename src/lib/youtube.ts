@@ -22,7 +22,37 @@ export interface ChannelVideo {
   length?: number;      // seconds, when YouTube reports it
   kind: VideoKind;
   embeddable: boolean; // false when "Allow embedding" is off for the video in YouTube Studio
+  from?: string;        // set for videos posted by another channel (interviews, features)
 }
+
+// Videos about Luchi that live on OTHER channels, so the feed never sees them.
+// Add one here to put it on the Live page; date/description are fixed, views/length come from YouTube.
+const EXTRA_VIDEOS: { id: string; kind: VideoKind; title: string; from: string; published: string; description?: string }[] = [
+  {
+    id: "wqS5MFrCyZA",
+    kind: "video",
+    title: "Hidden Gems Radio Vol. 14: Luchi Beats Interview",
+    from: "Hidden Gems Radio",
+    published: "2026-12-14T07:42:07+00:00",
+    description: "Special guest Luchi Beats at Bravery Studios for a conversation about hip hop, creativity, music production, and the power of building a community: bringing artists, producers, beatmakers, photographers, and creatives together.",
+  },
+  {
+    id: "MA-_p7mE4EY",
+    kind: "short",
+    title: "Recording Jaheim at 14: The Studio Moment That Changed Everything",
+    from: "Hidden Gems Radio",
+    published: "2026-12-14T20:58:45+00:00",
+    description: "A studio visit at 13 or 14 turned into a first industry recording session with singer Jaheim. One unexpected opportunity sparked a lifelong passion for music.",
+  },
+  {
+    id: "011cKUPatn8",
+    kind: "short",
+    title: "A-Boogie Studio Session: The Story Behind “Timeless”",
+    from: "Hidden Gems Radio",
+    published: "2026-12-14T13:04:33+00:00",
+    description: "Working on A-Boogie’s music felt incredible, but a studio session doesn’t always mean a credit or royalties. The experience revealed how “work for hire” can mean payment for time, and nothing more.",
+  },
+];
 
 export interface ChannelData {
   liveNowId: string | null;
@@ -103,10 +133,11 @@ async function isEmbeddable(id: string): Promise<boolean> {
 
 // A video's own page says whether it was a live broadcast and whether it is only scheduled.
 // Backs up the Live tab (which can fail to load) and filters out streams that haven't started.
-async function getWatchInfo(id: string): Promise<{ wasLive: boolean; upcoming: boolean; length?: number }> {
+async function getWatchInfo(id: string): Promise<{ wasLive: boolean; upcoming: boolean; length?: number; views?: number }> {
   const html = await getText(`https://www.youtube.com/watch?v=${id}`);
   const len = html?.match(/"lengthSeconds":"(\d+)"/)?.[1];
-  return { wasLive: !!html && /"isLiveContent":true/.test(html), upcoming: !!html && /"isUpcoming":true/.test(html), length: len ? Number(len) : undefined };
+  const views = html?.match(/"viewCount":"(\d+)"/)?.[1];
+  return { wasLive: !!html && /"isLiveContent":true/.test(html), upcoming: !!html && /"isUpcoming":true/.test(html), length: len ? Number(len) : undefined, views: views ? Number(views) : undefined };
 }
 
 // The channel's /live URL resolves to the current broadcast when one is running.
@@ -143,6 +174,12 @@ export async function getChannelData(): Promise<ChannelData> {
       return { ...e, length, kind, embeddable: await isEmbeddable(e.id) };
     }),
   )).filter((v): v is ChannelVideo => v !== null);
+
+  for (const x of EXTRA_VIDEOS) {
+    if (all.some((v) => v.id === x.id)) continue;
+    const [info, embeddable] = await Promise.all([getWatchInfo(x.id), isEmbeddable(x.id)]);
+    all.push({ ...x, length: info.length, views: info.views, embeddable });
+  }
 
   // Newest first; tab-only entries (no date) keep the order YouTube listed them in, after dated ones
   const sorted = all.sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""));

@@ -160,7 +160,7 @@ function Sleeve({ v, tag, empty }: { v: ChannelVideo; tag?: Tag; empty: boolean 
       {tag?.part && <span className={`sleeve-part ${marker.className}`}>Pt {tag.part}</span>}
       <span className="sleeve-bottom">
         <span className="sleeve-vhs">{v.kind === "short" ? "VHS-C" : "VHS"}</span>
-        <span className="sleeve-series">{tag?.kind === "EP" ? "Luchi Beats & Friends" : v.kind === "short" ? "Studio Clips" : "On the Channel"}</span>
+        <span className="sleeve-series">{tag?.kind === "EP" ? "Luchi Beats & Friends" : v.from ? `Interview · ${v.from}` : v.kind === "short" ? "Studio Clips" : "On the Channel"}</span>
       </span>
       <span className="sleeve-gloss" />
       {empty && <span className={`sleeve-sticker ${vcr.className}`}>IN THE VCR</span>}
